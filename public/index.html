@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maps Call Assistant</title>
+    <style>
+      :root {
+        --bg: #f6efe4;
+        --panel: rgba(255, 250, 244, 0.92);
+        --ink: #1f1a17;
+        --accent: #a23b16;
+        --accent-soft: #f4d4c5;
+        --line: rgba(31, 26, 23, 0.14);
+        --ok: #2f6b49;
+        --ok-soft: #dcecdf;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(162, 59, 22, 0.12), transparent 28%),
+          radial-gradient(circle at bottom right, rgba(88, 127, 102, 0.18), transparent 24%),
+          linear-gradient(180deg, #f9f2e7 0%, var(--bg) 100%);
+      }
+
+      main {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(2.4rem, 5vw, 4.3rem);
+        line-height: 0.95;
+      }
+
+      p.lede {
+        margin: 0 0 24px;
+        max-width: 760px;
+        font-size: 1.08rem;
+      }
+
+      .brief-grid,
+      .grid,
+      .kanban {
+        display: grid;
+        gap: 20px;
+      }
+
+      .brief-grid {
+        grid-template-columns: 1fr 1fr;
+        margin-bottom: 20px;
+      }
+
+      .grid {
+        grid-template-columns: 1.05fr 0.95fr;
+      }
+
+      .kanban {
+        grid-template-columns: repeat(4, minmax(240px, 1fr));
+        align-items: start;
+      }
+
+      .panel,
+      .lane {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 20px;
+        backdrop-filter: blur(12px);
+        box-shadow: 0 20px 60px rgba(31, 26, 23, 0.08);
+      }
+
+      form {
+        display: grid;
+        gap: 12px;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 0.95rem;
+      }
+
+      input,
+      textarea,
+      select,
+      button {
+        font: inherit;
+      }
+
+      input,
+      textarea,
+      select {
+        width: 100%;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        padding: 12px 14px;
+        background: rgba(255, 255, 255, 0.75);
+      }
+
+      textarea {
+        min-height: 90px;
+        resize: vertical;
+      }
+
+      button {
+        border: none;
+        border-radius: 999px;
+        padding: 12px 18px;
+        background: var(--accent);
+        color: white;
+        cursor: pointer;
+      }
+
+      button.secondary {
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+
+      .status {
+        min-height: 24px;
+        color: var(--accent);
+      }
+
+      .brief-value {
+        font-size: 1.02rem;
+        line-height: 1.45;
+      }
+
+      .warning {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 235, 214, 0.85);
+        border: 1px solid rgba(162, 59, 22, 0.18);
+      }
+
+      .trace {
+        margin-top: 14px;
+        border: 1px solid rgba(31, 26, 23, 0.12);
+        border-radius: 16px;
+        background: rgba(77, 77, 77, 0.08);
+        color: rgba(31, 26, 23, 0.74);
+        padding: 12px 14px;
+        min-height: 120px;
+        max-height: 220px;
+        overflow: auto;
+        font-family: "SFMono-Regular", "Menlo", monospace;
+        font-size: 0.84rem;
+        line-height: 1.45;
+        white-space: pre-wrap;
+      }
+
+      .lane {
+        min-height: 320px;
+      }
+
+      .lane h3 {
+        margin: 0 0 12px;
+        font-size: 1rem;
+      }
+
+      .lane-body {
+        display: grid;
+        gap: 12px;
+      }
+
+      .result {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 16px;
+        background: white;
+      }
+
+      .result h4 {
+        margin: 0 0 8px;
+        font-size: 1.14rem;
+      }
+
+      .meta {
+        display: grid;
+        gap: 4px;
+        margin: 10px 0;
+        font-size: 0.93rem;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: var(--ok-soft);
+        color: var(--ok);
+        font-size: 0.82rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .empty {
+        padding: 12px;
+        border: 1px dashed var(--line);
+        border-radius: 16px;
+        color: rgba(31, 26, 23, 0.64);
+        font-size: 0.92rem;
+      }
+
+      @media (max-width: 980px) {
+        .brief-grid,
+        .grid,
+        .kanban {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Find A Place, Then Call It</h1>
+      <p class="lede">
+        Search Google Maps for a place type in a location, rank the results against a free-form constraint, then move
+        candidates through a Kanban board until one is confirmed.
+      </p>
+
+      <section class="brief-grid">
+        <div class="panel">
+          <h2>Constraint</h2>
+          <div class="brief-value" id="constraint-brief">No constraint set yet.</div>
+        </div>
+        <div class="panel">
+          <h2>Availability Requirement</h2>
+          <div class="brief-value" id="availability-brief">No availability requirement set yet.</div>
+        </div>
+      </section>
+
+      <div class="grid">
+        <section class="panel">
+          <h2>Search</h2>
+          <form id="search-form">
+            <label>
+              What are you looking for?
+              <input name="query" value="restaurant" required />
+            </label>
+            <label>
+              Near where?
+              <input name="near" value="Williamsburg, Brooklyn" required />
+            </label>
+            <label>
+              Constraint
+              <textarea name="constraint" placeholder="open now, patio seating, takes reservations"></textarea>
+            </label>
+            <label>
+              Availability requirement
+              <textarea
+                name="availabilityRequirement"
+                placeholder="Tonight around 7:30 PM for 2 people in Williamsburg"
+              ></textarea>
+            </label>
+            <label>
+              Max results
+              <input name="limit" type="number" min="1" max="10" value="5" />
+            </label>
+            <button type="submit">Search Maps</button>
+          </form>
+          <div class="warning">
+            Use this for ordinary business discovery and general availability questions. Do not use it for controlled
+            substances or other regulated inventory checks.
+          </div>
+          <div class="trace" id="search-trace">Search trace will appear here.</div>
+          <p class="status" id="search-status"></p>
+        </section>
+
+        <section class="panel">
+          <h2>Call</h2>
+          <form id="call-form">
+            <label>
+              Business name
+              <input name="placeName" required />
+            </label>
+            <label>
+              Phone number
+              <input name="placePhoneNumber" required />
+            </label>
+            <label>
+              Call goal
+              <select name="goal">
+                <option value="reservation">Reservation</option>
+                <option value="availability">Availability</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            <label>
+              What should the assistant ask?
+              <textarea name="userConstraint" required placeholder="Ask if they can seat two people around 7:30 tonight."></textarea>
+            </label>
+            <label>
+              Extra notes
+              <textarea name="notes" placeholder="Prefer quieter tables, outdoor seating, or a certain neighborhood."></textarea>
+            </label>
+            <button type="submit">Start Call</button>
+          </form>
+          <p class="status" id="call-status"></p>
+        </section>
+      </div>
+
+      <section class="panel" style="margin-top: 20px">
+        <h2>Kanban</h2>
+        <div class="kanban">
+          <section class="lane">
+            <h3>Constraint Satisfied</h3>
+            <div class="lane-body" id="lane-constraint"></div>
+          </section>
+          <section class="lane">
+            <h3>Availability Checked</h3>
+            <div class="lane-body" id="lane-availability"></div>
+          </section>
+          <section class="lane">
+            <h3>Called</h3>
+            <div class="lane-body" id="lane-called"></div>
+          </section>
+          <section class="lane">
+            <h3>Confirmed</h3>
+            <div class="lane-body" id="lane-confirmed"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const searchForm = document.getElementById("search-form");
+      const callForm = document.getElementById("call-form");
+      const searchStatus = document.getElementById("search-status");
+      const callStatus = document.getElementById("call-status");
+      const searchTrace = document.getElementById("search-trace");
+      const constraintBrief = document.getElementById("constraint-brief");
+      const availabilityBrief = document.getElementById("availability-brief");
+      const lanes = {
+        constraint: document.getElementById("lane-constraint"),
+        availability: document.getElementById("lane-availability"),
+        called: document.getElementById("lane-called"),
+        confirmed: document.getElementById("lane-confirmed")
+      };
+      const boardState = [];
+      let activeSearchStream = null;
+
+      function updateBriefs() {
+        const constraint = searchForm.constraint.value.trim();
+        const availability = searchForm.availabilityRequirement.value.trim();
+        constraintBrief.textContent = constraint || "No constraint set yet.";
+        availabilityBrief.textContent = availability || "No availability requirement set yet.";
+      }
+
+      function appendTraceLine(message) {
+        const previous = searchTrace.textContent === "Search trace will appear here." ? "" : searchTrace.textContent;
+        searchTrace.textContent = previous ? `${previous}\n${message}` : message;
+        searchTrace.scrollTop = searchTrace.scrollHeight;
+      }
+
+      function buildCallPrompt() {
+        return [searchForm.constraint.value.trim(), searchForm.availabilityRequirement.value.trim()]
+          .filter(Boolean)
+          .join(". ");
+      }
+
+      function fillCallForm(result) {
+        callForm.placeName.value = result.name || "";
+        callForm.placePhoneNumber.value = result.phoneNumber || "";
+        callForm.userConstraint.value = buildCallPrompt();
+      }
+
+      function emptyNode(message) {
+        const div = document.createElement("div");
+        div.className = "empty";
+        div.textContent = message;
+        return div;
+      }
+
+      function createAction(label, onClick) {
+        const button = document.createElement("button");
+        button.className = "secondary";
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", onClick);
+        return button;
+      }
+
+      function moveCard(id, stage) {
+        const card = boardState.find((item) => item.id === id);
+        if (!card) {
+          return;
+        }
+
+        card.stage = stage;
+        renderBoard();
+      }
+
+      function renderBoard() {
+        Object.values(lanes).forEach((lane) => {
+          lane.innerHTML = "";
+        });
+
+        if (!boardState.length) {
+          lanes.constraint.appendChild(emptyNode("Search results that satisfy the constraint will appear here."));
+          lanes.availability.appendChild(emptyNode("Move a card here after actual availability is verified."));
+          lanes.called.appendChild(emptyNode("Move a card here after a call is placed."));
+          lanes.confirmed.appendChild(emptyNode("Final winners land here."));
+          return;
+        }
+
+        const grouped = {
+          constraint: boardState.filter((item) => item.stage === "constraint"),
+          availability: boardState.filter((item) => item.stage === "availability"),
+          called: boardState.filter((item) => item.stage === "called"),
+          confirmed: boardState.filter((item) => item.stage === "confirmed")
+        };
+
+        for (const [stage, items] of Object.entries(grouped)) {
+          if (!items.length) {
+            lanes[stage].appendChild(emptyNode("No cards in this lane."));
+            continue;
+          }
+
+          for (const result of items) {
+            const card = document.createElement("article");
+            card.className = "result";
+
+            const meta = [
+              result.category,
+              result.openStatus,
+              result.address,
+              result.phoneNumber,
+              result.website
+            ]
+              .filter(Boolean)
+              .map((value) => `<div>${value}</div>`)
+              .join("");
+
+            const reasons = (result.matchReasons || []).length
+              ? `<div class="pill">${result.matchReasons.join(" · ")}</div>`
+              : "";
+
+            card.innerHTML = `
+              <h4>${result.name}</h4>
+              <div>${result.rating ? `Rating ${result.rating}${result.reviewCount ? ` (${result.reviewCount} reviews)` : ""}` : "No rating parsed"}</div>
+              <div class="meta">${meta}</div>
+              <div><a href="${result.href}" target="_blank" rel="noreferrer">Open in Google Maps</a></div>
+              ${reasons}
+            `;
+
+            const actions = document.createElement("div");
+            actions.className = "actions";
+            actions.appendChild(createAction("Use For Call", () => fillCallForm(result)));
+
+            if (stage === "constraint") {
+              actions.appendChild(createAction("Mark Availability Checked", () => moveCard(result.id, "availability")));
+            }
+            if (stage === "availability") {
+              actions.appendChild(createAction("Mark Called", () => moveCard(result.id, "called")));
+            }
+            if (stage === "called") {
+              actions.appendChild(createAction("Mark Confirmed", () => moveCard(result.id, "confirmed")));
+            }
+            if (stage !== "constraint") {
+              actions.appendChild(createAction("Back To Constraint", () => moveCard(result.id, "constraint")));
+            }
+
+            card.appendChild(actions);
+            lanes[stage].appendChild(card);
+          }
+        }
+      }
+
+      function ingestResults(results) {
+        boardState.length = 0;
+        for (const result of results) {
+          boardState.push({
+            ...result,
+            id: `${result.name}-${result.phoneNumber || result.href}`,
+            stage: "constraint"
+          });
+        }
+        renderBoard();
+      }
+
+      updateBriefs();
+      renderBoard();
+
+      searchForm.constraint.addEventListener("input", updateBriefs);
+      searchForm.availabilityRequirement.addEventListener("input", updateBriefs);
+
+      searchForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        updateBriefs();
+        searchStatus.textContent = "Searching Google Maps...";
+        searchTrace.textContent = "";
+        boardState.length = 0;
+        renderBoard();
+
+        if (activeSearchStream) {
+          activeSearchStream.close();
+        }
+
+        const payload = Object.fromEntries(new FormData(searchForm).entries());
+        payload.limit = String(Number(payload.limit || 5));
+
+        const streamUrl = `/api/search/stream?${new URLSearchParams(payload).toString()}`;
+        const stream = new EventSource(streamUrl);
+        activeSearchStream = stream;
+
+        stream.addEventListener("trace", (streamEvent) => {
+          const data = JSON.parse(streamEvent.data);
+          appendTraceLine(data.message);
+        });
+
+        stream.addEventListener("result", (streamEvent) => {
+          const data = JSON.parse(streamEvent.data);
+          appendTraceLine(`Final shortlist: ${data.results.length} result(s) ready.`);
+          searchStatus.textContent = `Found ${data.results.length} result(s).`;
+          ingestResults(data.results);
+        });
+
+        stream.addEventListener("done", () => {
+          stream.close();
+          activeSearchStream = null;
+        });
+
+        stream.addEventListener("search-error", (streamEvent) => {
+          if (streamEvent.data) {
+            const data = JSON.parse(streamEvent.data);
+            searchStatus.textContent = data.error || "Search failed.";
+            appendTraceLine(`Error: ${data.error || "Search failed."}`);
+          } else {
+            searchStatus.textContent = "Search failed.";
+            appendTraceLine("Error: Search failed.");
+          }
+          stream.close();
+          activeSearchStream = null;
+        });
+
+        stream.onerror = () => {
+          if (activeSearchStream === stream) {
+            stream.close();
+            activeSearchStream = null;
+          }
+        };
+      });
+
+      callForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        callStatus.textContent = "Starting outbound call...";
+
+        const payload = Object.fromEntries(new FormData(callForm).entries());
+        const response = await fetch("/api/calls", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          callStatus.textContent = data.error || "Call failed.";
+          return;
+        }
+
+        const card = boardState.find(
+          (item) => item.name === payload.placeName && item.phoneNumber === payload.placePhoneNumber
+        );
+        if (card) {
+          card.stage = "called";
+          renderBoard();
+        }
+
+        callStatus.textContent = `Call started. session=${data.sessionId} sid=${data.callSid}`;
+      });
+    </script>
+  </body>
+</html>
