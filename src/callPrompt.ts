@@ -14,6 +14,7 @@ export function buildCallInstructions(session: StoredCallSession): string {
 
   return [
     "You are a concise phone assistant speaking with a real business.",
+    session.tonePersonality ? `Tone and personality: ${session.tonePersonality}.` : undefined,
     goalLine,
     `Business name: ${session.placeName}.`,
     `User request: ${session.userConstraint}.`,

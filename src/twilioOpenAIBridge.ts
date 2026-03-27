@@ -6,9 +6,16 @@ import { buildCallInstructions } from "./callPrompt.js";
 import { config } from "./config.js";
 import type { CallRequest, StoredCallSession } from "./types.js";
 
+const VALID_VOICES = new Set([
+  "alloy", "ash", "ballad", "coral", "echo", "fable", "marin", "sage", "shimmer", "verse"
+]);
+
 type RealtimeEvent = {
   type: string;
   delta?: string;
+  error?: { message?: string; type?: string };
+  session?: Record<string, unknown>;
+  [key: string]: unknown;
 };
 
 function websocketBaseUrl(url: string): string {
@@ -48,12 +55,13 @@ export class TwilioOpenAIBridge {
     this.wsServer.on("connection", (socket, request) => {
       const requestUrl = new URL(request.url ?? "/", "http://localhost");
 
+      const incomingSessionId = requestUrl.searchParams.get("sessionId") ?? undefined;
       console.log("[twilio-media] incoming websocket", {
         pathname: requestUrl.pathname,
-        sessionId: requestUrl.searchParams.get("sessionId"),
-        hasSession: false
+        sessionId: incomingSessionId,
+        hasSession: Boolean(incomingSessionId && this.sessions.has(incomingSessionId))
       });
-      this.handleMediaStream(socket, requestUrl.searchParams.get("sessionId") ?? undefined);
+      this.handleMediaStream(socket, incomingSessionId);
     });
   }
 
@@ -134,6 +142,10 @@ export class TwilioOpenAIBridge {
     let openAiSocket: WebSocket | undefined;
 
     const cleanup = () => {
+      if (sessionId) {
+        this.sessions.delete(sessionId);
+      }
+
       if (
         openAiSocket &&
         (openAiSocket.readyState === WebSocket.OPEN || openAiSocket.readyState === WebSocket.CONNECTING)
@@ -180,7 +192,9 @@ export class TwilioOpenAIBridge {
               turn_detection: {
                 type: "server_vad"
               },
-              voice: config.openAiVoice,
+              voice: (resolvedSession.voice && VALID_VOICES.has(resolvedSession.voice))
+                ? resolvedSession.voice
+                : config.openAiVoice,
               instructions: buildCallInstructions(resolvedSession)
             }
           })
@@ -188,7 +202,13 @@ export class TwilioOpenAIBridge {
       });
 
       openAiSocket.on("message", (raw) => {
-        const event = JSON.parse(raw.toString()) as RealtimeEvent;
+        let event: RealtimeEvent;
+        try {
+          event = JSON.parse(raw.toString()) as RealtimeEvent;
+        } catch {
+          console.error("[openai-realtime] malformed JSON message", { sessionId: resolvedSession.id });
+          return;
+        }
 
         if (
           event.type === "error" ||
@@ -251,7 +271,7 @@ export class TwilioOpenAIBridge {
     };
 
     twilioSocket.on("message", (raw) => {
-      const event = JSON.parse(raw.toString()) as {
+      let event: {
         event: string;
         start?: {
           streamSid: string;
@@ -259,6 +279,12 @@ export class TwilioOpenAIBridge {
         };
         media?: { payload: string };
       };
+      try {
+        event = JSON.parse(raw.toString());
+      } catch {
+        console.error("[twilio-media] malformed JSON message", { sessionId });
+        return;
+      }
 
       switch (event.event) {
         case "start":

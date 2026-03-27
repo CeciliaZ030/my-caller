@@ -311,7 +311,32 @@
               Extra notes
               <textarea name="notes" placeholder="Prefer quieter tables, outdoor seating, or a certain neighborhood."></textarea>
             </label>
-            <button type="submit">Start Call</button>
+            <label>
+              Voice
+              <select name="voice">
+                <option value="">Default</option>
+                <option value="alloy">Alloy</option>
+                <option value="ash">Ash</option>
+                <option value="ballad">Ballad</option>
+                <option value="coral">Coral</option>
+                <option value="echo">Echo</option>
+                <option value="fable">Fable</option>
+                <option value="marin">Marin</option>
+                <option value="sage">Sage</option>
+                <option value="shimmer">Shimmer</option>
+                <option value="verse">Verse</option>
+              </select>
+            </label>
+            <label>
+              Tone / Personality
+              <textarea name="tonePersonality" placeholder="Friendly, casual, speak like a local New Yorker"></textarea>
+            </label>
+            <button type="button" id="preview-btn">Save &amp; Preview Prompt</button>
+            <div id="prompt-preview" style="display:none">
+              <div id="preview-voice" style="margin-bottom:6px;font-size:0.92rem;color:var(--accent)"></div>
+              <textarea class="trace" id="preview-instructions" readonly style="min-height:140px;width:100%;resize:vertical"></textarea>
+            </div>
+            <button type="submit" id="start-call-btn" style="display:none">Start Call</button>
           </form>
           <p class="status" id="call-status"></p>
         </section>
@@ -408,6 +433,49 @@
         renderBoard();
       }
 
+      function el(tag, className, textContent) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (textContent != null) node.textContent = textContent;
+        return node;
+      }
+
+      function buildCard(result) {
+        const card = el("article", "result");
+
+        const h4 = el("h4", null, result.name);
+        card.appendChild(h4);
+
+        const ratingDiv = el("div");
+        ratingDiv.textContent = result.rating
+          ? `Rating ${result.rating}${result.reviewCount ? ` (${result.reviewCount} reviews)` : ""}`
+          : "No rating parsed";
+        card.appendChild(ratingDiv);
+
+        const metaDiv = el("div", "meta");
+        for (const value of [result.category, result.openStatus, result.address, result.phoneNumber, result.website]) {
+          if (value) {
+            metaDiv.appendChild(el("div", null, value));
+          }
+        }
+        card.appendChild(metaDiv);
+
+        const linkDiv = el("div");
+        const link = document.createElement("a");
+        link.href = result.href;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.textContent = "Open in Google Maps";
+        linkDiv.appendChild(link);
+        card.appendChild(linkDiv);
+
+        if (result.matchReasons && result.matchReasons.length) {
+          card.appendChild(el("div", "pill", result.matchReasons.join(" · ")));
+        }
+
+        return card;
+      }
+
       function renderBoard() {
         Object.values(lanes).forEach((lane) => {
           lane.innerHTML = "";
@@ -435,31 +503,7 @@
           }
 
           for (const result of items) {
-            const card = document.createElement("article");
-            card.className = "result";
-
-            const meta = [
-              result.category,
-              result.openStatus,
-              result.address,
-              result.phoneNumber,
-              result.website
-            ]
-              .filter(Boolean)
-              .map((value) => `<div>${value}</div>`)
-              .join("");
-
-            const reasons = (result.matchReasons || []).length
-              ? `<div class="pill">${result.matchReasons.join(" · ")}</div>`
-              : "";
-
-            card.innerHTML = `
-              <h4>${result.name}</h4>
-              <div>${result.rating ? `Rating ${result.rating}${result.reviewCount ? ` (${result.reviewCount} reviews)` : ""}` : "No rating parsed"}</div>
-              <div class="meta">${meta}</div>
-              <div><a href="${result.href}" target="_blank" rel="noreferrer">Open in Google Maps</a></div>
-              ${reasons}
-            `;
+            const card = buildCard(result);
 
             const actions = document.createElement("div");
             actions.className = "actions";
@@ -557,6 +601,40 @@
             activeSearchStream = null;
           }
         };
+      });
+
+      const previewBtn = document.getElementById("preview-btn");
+      const startCallBtn = document.getElementById("start-call-btn");
+      const promptPreview = document.getElementById("prompt-preview");
+      const previewVoice = document.getElementById("preview-voice");
+      const previewInstructions = document.getElementById("preview-instructions");
+
+      function hideStartCall() {
+        startCallBtn.style.display = "none";
+        promptPreview.style.display = "none";
+      }
+
+      // Any form input change hides the Start Call button to force re-preview
+      callForm.addEventListener("input", hideStartCall);
+
+      previewBtn.addEventListener("click", async () => {
+        callStatus.textContent = "Building preview...";
+        const payload = Object.fromEntries(new FormData(callForm).entries());
+        const response = await fetch("/api/calls/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          callStatus.textContent = data.error || "Preview failed.";
+          return;
+        }
+        previewVoice.textContent = `Voice: ${data.voice}`;
+        previewInstructions.value = data.instructions;
+        promptPreview.style.display = "block";
+        startCallBtn.style.display = "";
+        callStatus.textContent = "Preview ready. Review the prompt, then click Start Call.";
       });
 
       callForm.addEventListener("submit", async (event) => {

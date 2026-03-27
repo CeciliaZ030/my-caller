@@ -3,10 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import twilio from "twilio";
+const { twiml } = twilio;
 import { config, assertSearchInput } from "./config.js";
+import { buildCallInstructions } from "./callPrompt.js";
 import { GoogleMapsSearchService } from "./googleMapsSearch.js";
 import { TwilioOpenAIBridge } from "./twilioOpenAIBridge.js";
-import type { CallRequest, SearchInput } from "./types.js";
+import type { CallRequest, SearchInput, StoredCallSession } from "./types.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -88,15 +90,45 @@ app.get("/api/search/stream", async (request, response) => {
   }
 });
 
+function extractCallRequest(body: Record<string, unknown>): CallRequest {
+  return {
+    placeName: String(body.placeName ?? "").trim(),
+    placePhoneNumber: String(body.placePhoneNumber ?? "").trim(),
+    goal: body.goal === "reservation" || body.goal === "availability" ? body.goal : "custom",
+    userConstraint: String(body.userConstraint ?? "").trim(),
+    notes: String(body.notes ?? "").trim() || undefined,
+    voice: String(body.voice ?? "").trim() || undefined,
+    tonePersonality: String(body.tonePersonality ?? "").trim() || undefined
+  };
+}
+
+app.post("/api/calls/preview", (request, response) => {
+  try {
+    const payload = extractCallRequest(request.body as Record<string, unknown>);
+    if (!payload.placeName || !payload.userConstraint) {
+      throw new Error("placeName and userConstraint are required.");
+    }
+
+    const session: StoredCallSession = {
+      ...payload,
+      id: "preview",
+      createdAt: new Date().toISOString()
+    };
+
+    response.json({
+      voice: payload.voice || config.openAiVoice,
+      instructions: buildCallInstructions(session)
+    });
+  } catch (error) {
+    response.status(400).json({
+      error: error instanceof Error ? error.message : "Preview failed."
+    });
+  }
+});
+
 app.post("/api/calls", async (request, response) => {
   try {
-    const payload: CallRequest = {
-      placeName: String(request.body.placeName ?? "").trim(),
-      placePhoneNumber: String(request.body.placePhoneNumber ?? "").trim(),
-      goal: request.body.goal === "reservation" || request.body.goal === "availability" ? request.body.goal : "custom",
-      userConstraint: String(request.body.userConstraint ?? "").trim(),
-      notes: String(request.body.notes ?? "").trim() || undefined
-    };
+    const payload = extractCallRequest(request.body as Record<string, unknown>);
 
     if (!payload.placeName || !payload.placePhoneNumber || !payload.userConstraint) {
       throw new Error("placeName, placePhoneNumber, and userConstraint are required.");
@@ -123,9 +155,8 @@ app.all("/twiml/outbound", (request, response) => {
     return;
   }
 
-  const twiml = new twilio.twiml.VoiceResponse();
-  twiml.say("Please wait while I connect the assistant.");
-  const connect = twiml.connect();
+  const voice = new twiml.VoiceResponse();
+  const connect = voice.connect();
   const stream = connect.stream({
     url: callBridge.mediaStreamUrl()
   });
@@ -134,7 +165,7 @@ app.all("/twiml/outbound", (request, response) => {
     value: sessionId
   });
 
-  response.type("text/xml").send(twiml.toString());
+  response.type("text/xml").send(voice.toString());
 });
 
 app.get(/.*/, (_request, response) => {

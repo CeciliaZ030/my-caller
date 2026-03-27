@@ -37,6 +37,8 @@ export type CallRequest = {
   goal: CallGoal;
   userConstraint: string;
   notes?: string;
+  voice?: string;
+  tonePersonality?: string;
 };
 
 export type StoredCallSession = CallRequest & {

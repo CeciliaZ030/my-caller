@@ -22,14 +22,14 @@ function ratingFromText(value: string | undefined): { rating?: number; reviewCou
     return {};
   }
 
-  const match = value.match(/\b([1-5]\.\d)\s*\(?([\d,]+)?/);
+  const match = value.match(/\b([1-5]\.\d)\s*\(([\d,]+)\)/);
   if (!match) {
     return {};
   }
 
   return {
     rating: Number(match[1]),
-    reviewCount: match[2] ? Number(match[2].replace(/,/g, "")) : undefined
+    reviewCount: Number(match[2].replace(/,/g, ""))
   };
 }
 
